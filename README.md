@@ -1376,10 +1376,44 @@ adresse, code postal, ville — un seul : **« Ville ou code postal »**.
 | Source des coordonnées | Base Adresse Nationale, au numéro de rue | geo.api.gouv.fr, centre de la commune |
 | Précision de la distance | à la rue près | à la commune près |
 | Adresse transmise au conseiller | oui | non |
+| Consentement | case à cocher obligatoire | donné par le clic sur le bouton |
 
 Tout le reste est identique : les cinq étapes, leur ordre, les textes, le
-plancher de cinq jours sur la date, le bandeau de consentement, le conteneur
-GTM, l'endpoint Make. Une seule page bouge, une seule hypothèse est testée.
+plancher de cinq jours sur la date, le bandeau cookies, le conteneur GTM,
+l'endpoint Make.
+
+**La variante porte donc deux changements, pas un.** Si elle gagne, on saura
+qu'elle gagne, pas lequel des deux y est pour quelque chose. C'est un choix :
+les deux visent le même obstacle — ce qu'il reste à faire avant d'envoyer — et
+les séparer demanderait quatre pages et quatre fois le trafic. Si l'écart est
+net, une troisième page isolera le facteur qui compte.
+
+### Le consentement sans case à cocher
+
+La case disparaît. La mention passe **sous le bouton** et dit ce que le clic
+engage :
+
+> En cliquant sur « Recevoir mon devis gratuit », vous acceptez d'être
+> recontacté par la société MATCHMOVE, éditrice du Bon Déménageur, pour établir
+> votre devis. Vos données ne sont utilisées que pour cela.
+
+Elle cite le libellé exact du bouton. **Si le bouton change de texte, cette
+phrase doit changer aussi**, sinon elle désigne une action qui n'existe plus.
+
+Ce qui part dans le lead ne change pas de nature : `consentement: true`,
+`consentement_texte` avec le texte affiché mot pour mot, et
+`consentement_horodatage`. Le `<p>` garde l'`id="consent-txt"` du contrôle,
+c'est lui qui alimente le champ. Le bouton le déclare en `aria-describedby` :
+un lecteur d'écran énonce la mention en arrivant sur le bouton, au moment où
+elle compte.
+
+**Ce que ça coûte en preuve.** Une case cochée est un geste séparé, daté,
+attribuable. Un clic sur « Recevoir mon devis gratuit » est un geste unique qui
+vaut à la fois demande et consentement : la mention était affichée, lisible,
+au-dessus du doigt — mais c'est une preuve plus faible à produire en cas de
+contestation. Le choix est assumé côté acquisition. Si la variante est retenue,
+`confidentialite.html` devra décrire ce mode de recueil ; la page est partagée
+avec le contrôle, elle n'a donc pas été touchée.
 
 ### Le champ unique
 
@@ -1472,5 +1506,9 @@ ne reçoit que du trafic payant et n'a pas à être indexée pour elle-même.
 - Délai d'attente dépassé : la saisie est conservée, l'étape s'ouvre.
 - Envoi complet intercepté : 43 clés, `variante: "B"`, `distance_km: 314`,
   `priorite: "chaud"`. Rien n'est parti vers Make pendant le test.
+- Plus aucune case à cocher dans la page, la mention est bien sous le bouton,
+  `aria-describedby` en place. Parcours complet 69003 → 33000 : envoi accepté
+  sans rien cocher, `consentement: true`, `consentement_texte` conforme au
+  texte affiché, horodatage présent, 544 km.
 - Les trois blocs de script passent `node --check`.
 - 375 px : un seul champ, aucun débordement.

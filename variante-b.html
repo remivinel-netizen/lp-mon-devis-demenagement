@@ -334,17 +334,13 @@ h1{font-size:clamp(35px,5.4vw,60px);letter-spacing:-.035em}
 .cmn[aria-pressed="true"]{background:var(--nuit);border-color:var(--nuit);color:#fff}
 .acts{display:flex;gap:10px;margin-top:19px}
 .acts .btn{flex:1}
-.consent{display:flex;gap:12px;align-items:flex-start;margin-top:17px;padding:14px;border-radius:var(--r-sm);
-  background:var(--gris);cursor:pointer}
-.consent p{font-size:12.6px;color:var(--ink-2);line-height:1.45}
-.sw{position:relative;flex:none;width:44px;height:26px;border-radius:999px;background:var(--line-2);
-  box-shadow:inset 0 0 0 1.5px var(--magenta);transition:background .18s,box-shadow .18s}
-.sw input{position:absolute;opacity:0;width:0;height:0}
-.sw span{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;
-  box-shadow:0 1px 3px rgba(0,0,0,.26);transition:transform .2s var(--ease)}
-.sw:has(input:checked){background:var(--nuit);box-shadow:inset 0 0 0 1.5px var(--rose)}
-.sw:has(input:checked) span{transform:translateX(18px)}
-.sw:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+/* Variante B : la mention de consentement passe sous le bouton. Ni fond ni
+   cadre — ce n'est plus une action à accomplir, c'est ce que le clic engage.
+   Même corps et même couleur que l'ancienne case à cocher, donc même
+   contraste : le texte reste lisible, il ne devient pas une petite ligne
+   grise qu'on ne lit plus. Les styles .consent et .sw de la page de contrôle
+   sont retirés ici, plus rien ne les porte. */
+.consent-cta{margin-top:12px;font-size:12.6px;color:var(--ink-2);line-height:1.45;text-align:center}
 .back{background:0;border:0;padding:12px 4px;margin-top:8px;cursor:pointer;color:var(--ink-3);
   font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
 .back:hover{color:var(--nuit)}
@@ -1123,19 +1119,20 @@ details .a p + p{margin-top:11px}
           <div class="field" style="margin-top:11px"><label for="f-email">E-mail</label>
             <input id="f-email" name="email" type="email" inputmode="email" autocomplete="email"
                    autocapitalize="off" spellcheck="false" placeholder="camille.martin@email.fr"></div>
-          <label class="consent">
-            <span class="sw"><input type="checkbox" id="f-consent" name="consentement"><span></span></span>
-            <!-- Ce texte est la preuve de ce que le visiteur a accepté : il part
-                 tel quel dans le lead, champ consentement_texte, avec son
-                 horodatage. Le modifier change donc le périmètre du
-                 consentement, et la politique de confidentialité doit dire la
-                 même chose. -->
-            <p id="consent-txt">J'accepte d'être recontacté par la société MATCHMOVE, éditrice du
-              Bon Déménageur, pour établir mon devis. Mes données ne sont utilisées que pour
-              cela.</p>
-          </label>
           <p class="note" id="n-contact" aria-live="polite"></p>
-          <div class="acts"><button type="submit" class="btn btn--cta btn--full btn--lg" id="q-send">Recevoir mon devis gratuit</button></div>
+          <div class="acts"><button type="submit" class="btn btn--cta btn--full btn--lg" id="q-send"
+                  aria-describedby="consent-txt">Recevoir mon devis gratuit</button></div>
+          <!-- Variante B : plus de case à cocher, le consentement est donné par
+               le clic sur le bouton. Ce texte est la preuve de ce qui a été
+               accepté : il part tel quel dans le lead, champ
+               consentement_texte, avec son horodatage. Le modifier change donc
+               le périmètre du consentement, et la politique de confidentialité
+               doit dire la même chose. Il cite le libellé exact du bouton :
+               si le bouton change de texte, celui-ci change aussi. -->
+          <p class="consent-cta" id="consent-txt">En cliquant sur «&nbsp;Recevoir mon devis
+            gratuit&nbsp;», vous acceptez d'être recontacté par la société MATCHMOVE, éditrice
+            du Bon Déménageur, pour établir votre devis. Vos données ne sont utilisées que pour
+            cela.</p>
           <button type="button" class="back" data-back><svg class="ico"><use href="#i-back"/></svg>Retour</button>
         </fieldset>
 
@@ -2282,12 +2279,11 @@ form.addEventListener('submit', function(ev){
     return mauvais('#f-email','Cet email ne semble pas valide.','#n-contact');
   if(!telOk($('#f-tel').value))
     return mauvais('#f-tel','Un numéro français à dix chiffres, pour que votre conseiller puisse vous joindre.','#n-contact');
-  if(!$('#f-consent').checked){
-    n.className = 'note bad';
-    n.textContent = 'Nous avons besoin de votre accord pour transmettre votre demande.';
-    $('#f-consent').focus();
-    return;
-  }
+  // Pas de case à cocher à contrôler sur cette variante : le clic sur le
+  // bouton vaut consentement, et la mention sous le bouton dit à quoi. C'est
+  // le dernier obstacle avant l'envoi qui disparaît, et c'est ce que le test
+  // mesure. La preuve envoyée reste la même : le texte affiché, mot pour mot,
+  // avec son horodatage.
 
   var prio = priorite();
   var val = function(s){ var r = $('input[name='+s+']:checked'); return r ? r.value : null };
@@ -2321,7 +2317,10 @@ form.addEventListener('submit', function(ev){
     email: $('#f-email').value.trim().toLowerCase(),
     telephone: $('#f-tel').value.trim(),
     telephone_e164: e164($('#f-tel').value),
-    // Consentement
+    // Consentement. Sur cette variante, il est donné par le clic sur le bouton
+    // d'envoi : être arrivé ici, c'est l'avoir cliqué. La preuve transmise ne
+    // change pas de nature — le texte affiché sous le bouton, mot pour mot, et
+    // l'horodatage du clic.
     consentement: true,
     consentement_texte: $('#consent-txt').textContent.replace(/\s+/g,' ').trim(),
     consentement_horodatage: new Date().toISOString(),
