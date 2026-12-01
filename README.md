@@ -1359,7 +1359,11 @@ roue de secours si le webhook se redétache.
 modifiée** — c'est la condition d'un test honnête, et c'est aussi ce qui permet
 d'abandonner la variante en supprimant un fichier.
 
-URL : `https://xn--lebondmnageur-ghbb.com/variante-b.html`
+URL : **`https://xn--lebondmnageur-ghbb.com/variante-b`**, sans le `.html`.
+Cloudflare Pages retire l'extension et renvoie un 308 depuis `/variante-b.html`.
+C'est la forme courte qu'il faut mettre en URL finale dans Google Ads : une
+redirection avant la page coûte un aller-retour réseau, et Ads compare les URL
+finales à la lettre.
 
 ### Ce qui change, et rien d'autre
 
