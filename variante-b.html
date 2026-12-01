@@ -264,7 +264,16 @@ h1{font-size:clamp(35px,5.4vw,60px);letter-spacing:-.035em}
 .quiz__view{padding:22px 26px 26px}
 @media (max-width:560px){.quiz__top{padding:18px 18px 0}.quiz__view{padding:18px}}
 
-.step{display:none;border:0;padding:0;margin:0;min-width:0}
+/* Le z-index:30 de .ac ne vaut qu'à l'intérieur de l'étape. .step.is-on et
+   .est.is-on jouent la même animation `in`, qui anime opacity et transform :
+   animer l'une de ces propriétés crée un contexte d'empilement pendant toute
+   la durée de l'animation, et `both` la laisse s'appliquer après la fin. Les
+   deux se retrouvent donc à z-index auto, à égalité — et c'est alors l'ordre
+   du document qui tranche. Le panneau de projet vient après le formulaire :
+   il recouvrait la liste de communes. On les départage explicitement.
+   Sur la variante B le champ est le dernier de l'étape, donc la liste tombe
+   pile sur le panneau : le défaut s'y voit à chaque frappe. */
+.step{display:none;border:0;padding:0;margin:0;min-width:0;position:relative;z-index:2}
 .step.is-on{display:block;animation:in .34s var(--ease) both}
 @keyframes in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
 .step__q{font-size:21px;font-weight:700;letter-spacing:-.028em;line-height:1.2;padding:0;display:block}
@@ -352,7 +361,8 @@ h1{font-size:clamp(35px,5.4vw,60px);letter-spacing:-.035em}
 
 /* Panneau d'estimation — l'argument qui fait finir le formulaire : le
    visiteur voit son chiffre avant de donner ses coordonnées. */
-.est{margin-top:16px;border-radius:var(--r-md);background:var(--nuit);color:#fff;padding:17px 19px;display:none}
+.est{margin-top:16px;border-radius:var(--r-md);background:var(--nuit);color:#fff;padding:17px 19px;display:none;
+  position:relative;z-index:1}
 .est.is-on{display:block;animation:in .36s var(--ease) both}
 .est__h{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--rose);display:flex;align-items:center;gap:7px}
 .est__h .ico{width:14px;height:14px;stroke-width:2.6}

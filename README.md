@@ -1430,6 +1430,34 @@ les communes le partagent, et la principale en a parfois un autre en premier
 par nom, le code postal reste affiché : c'est lui qui départage les trois
 Marseillan.
 
+### Le panneau de projet recouvrait la liste
+
+La liste de communes était coupée net par le panneau « Votre projet », en
+diagonale au milieu d'une ligne. `.ac` porte pourtant `z-index:30`.
+
+Ce `z-index` ne valait qu'à l'intérieur de l'étape. `.step.is-on` et
+`.est.is-on` jouent la **même animation** `in`, qui anime `opacity` et
+`transform` — et animer l'une de ces deux propriétés crée un contexte
+d'empilement pour toute la durée de l'animation, que `both` prolonge ensuite
+indéfiniment. Les deux se retrouvaient donc à `z-index:auto`, à égalité, et
+c'est alors l'ordre du document qui tranche. `#q-est` est placé après le
+`<form>` : il gagnait.
+
+Corrigé en les départageant explicitement, `.step` à `z-index:2` et `.est` à
+`1`. Les deux restent dans le flux, aucune mise en page ne bouge.
+
+> **Pourquoi ça ne se voyait pas sur la page de contrôle.** Le défaut y est
+> présent à l'identique — `zStep: auto`, `zEst: auto` — mais l'adresse est le
+> premier champ de l'étape, suivie du code postal, de la ville et des boutons.
+> Mesuré : la liste finit à 865 px, le panneau commence à 969. Jamais de
+> contact, en 375 px comme en pleine largeur. Sur la variante B le champ
+> unique est le dernier de l'étape : la liste tombe pile sur le panneau.
+> `index.html` n'a donc pas été touché, mais la fragilité y dort.
+
+Vérifié par `elementFromPoint` sur quatre points répartis dans les 60 px de
+recouvrement : les quatre tombent sur des `li` de la liste, aucun sur le
+panneau.
+
 ### La panne d'API ne doit pas coûter le lead
 
 Sur la page de contrôle, l'étape passe dès que cinq chiffres sont saisis : si
