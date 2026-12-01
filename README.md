@@ -140,12 +140,13 @@ et le droit de modifier ou d'annuler.
 | Fichier                 | Rôle                                                      |
 | ----------------------- | --------------------------------------------------------- |
 | `index.html`            | La LP complète. CSS et JS en ligne, aucune dépendance.      |
+| `variante-b.html`       | Copie d'`index.html` pour le test A/B. Voir plus bas.       |
 | `merci.html`            | Confirmation + récapitulatif. **Page de conversion.**       |
-| `mentions-legales.html` | Gabarit à compléter.                                        |
-| `confidentialite.html`  | Gabarit à compléter.                                        |
+| `mentions-legales.html` | Complet.                                                    |
+| `confidentialite.html`  | Complet.                                                    |
 | `404.html`              | Page d'erreur.                                              |
 | `page.css`              | Styles communs aux pages secondaires uniquement.            |
-| `fonts/`                | Plus Jakarta Sans + Instrument Serif, auto-hébergées (OFL). |
+| `fonts/`                | Archivo, auto-hébergée (OFL). Sora vit dans le SVG du logo. |
 | `img/`                  | Logo (2 variantes), favicon et photo du hero.               |
 
 `index.html` et `merci.html` embarquent leur CSS : ce sont les deux pages qui
@@ -1351,3 +1352,121 @@ Elle se lit dans Cloudflare, projet `lebondemenageur`, Paramètres, « Hooks de
 déploiement ». **Elle ne doit pas entrer dans ce dépôt**, qui est public :
 quiconque l'obtient peut déclencher des constructions à volonté. Elle sert de
 roue de secours si le webhook se redétache.
+
+## Test A/B : la variante B
+
+`variante-b.html` est une copie d'`index.html`. **La page de contrôle n'est pas
+modifiée** — c'est la condition d'un test honnête, et c'est aussi ce qui permet
+d'abandonner la variante en supprimant un fichier.
+
+URL : `https://xn--lebondmnageur-ghbb.com/variante-b.html`
+
+### Ce qui change, et rien d'autre
+
+Les étapes **Départ** et **Arrivée**. Au lieu de trois champs chacune —
+adresse, code postal, ville — un seul : **« Ville ou code postal »**.
+
+| | Contrôle (A) | Variante B |
+| --- | --- | --- |
+| Champs sur les deux étapes | 6 | 2 |
+| Source des coordonnées | Base Adresse Nationale, au numéro de rue | geo.api.gouv.fr, centre de la commune |
+| Précision de la distance | à la rue près | à la commune près |
+| Adresse transmise au conseiller | oui | non |
+
+Tout le reste est identique : les cinq étapes, leur ordre, les textes, le
+plancher de cinq jours sur la date, le bandeau de consentement, le conteneur
+GTM, l'endpoint Make. Une seule page bouge, une seule hypothèse est testée.
+
+### Le champ unique
+
+Cinq chiffres partent sur `?codePostal=`, le reste sur `?nom=&boost=population`.
+Même fournisseur que la page de contrôle, aucun tiers supplémentaire, aucune clé
+d'API dans la page. Les deux requêtes renvoient le même objet, trié sur la
+population, et la commune la plus peuplée est **retenue d'office** dès que la
+liste s'affiche — même parti pris que sur la page de contrôle. La liste reste
+ouverte pour corriger.
+
+Quand le visiteur a tapé un code postal, la ligne ne répète pas ce code : toutes
+les communes le partagent, et la principale en a parfois un autre en premier
+(Aix-en-Provence sort en 13080 sur une recherche « 13100 »). Sur une recherche
+par nom, le code postal reste affiché : c'est lui qui départage les trois
+Marseillan.
+
+### La panne d'API ne doit pas coûter le lead
+
+Sur la page de contrôle, l'étape passe dès que cinq chiffres sont saisis : si
+geo.api tombe, on perd l'estimation, pas le lead. Sur la variante B, c'est la
+**commune retenue** qui autorise l'étape suivante — une panne coûterait donc le
+lead entier.
+
+Mesuré en décembre 2026, trois appels d'affilée au même point d'entrée :
+**0,1 s, 9,7 s, 0,7 s**. Et jusqu'à 20 s depuis le navigateur. L'API est rapide
+en médiane et franchement erratique en queue.
+
+D'où, dans `cherche()` : un `AbortController` à **six secondes**, puis
+`secours()` qui garde ce qui a été tapé (code postal dans `cp_*`, texte libre
+dans `ville_*`), laisse `distance_km` à `null` et débloque l'étape. Le
+conseiller tranchera au téléphone.
+
+Trois états sont distingués, parce qu'ils n'appellent pas le même message :
+
+| État | Cause | Ce que fait le bouton Continuer |
+| --- | --- | --- |
+| `ok` | une commune est retenue | passe |
+| `inconnu` | l'API a répondu, elle ne connaît pas ce lieu | « Nous ne trouvons pas ce lieu. Essayez le code postal. » |
+| `null` | rien tenté, ou recherche en vol | relance la recherche sans attendre l'anti-rebond, puis « Choisissez votre commune dans la liste. » |
+
+Le dernier cas sert au visiteur qui tape et clique dans la même seconde : la
+liste s'ouvre, la commune est retenue, le clic suivant passe.
+
+**Effet de bord assumé** : sous les six secondes de secours, une saisie
+fantaisiste passe aussi. C'est le prix du choix « jamais de lead perdu ».
+
+### Comment on saura laquelle gagne
+
+La variante estampille **`variante: 'B'`** sur chaque événement `dataLayer` et
+dans la charge utile envoyée à Make. La page de contrôle n'envoie rien : dans
+les rapports, **l'absence de `variante` vaut A**. C'est ce qui évite de toucher
+à `index.html`.
+
+La charge utile garde exactement les mêmes noms de champs — le scénario Make et
+HubSpot ne voient aucune différence — avec trois clés en plus :
+
+| Clé | Contenu |
+| --- | --- |
+| `variante` | `"B"` |
+| `lieu_depart` / `lieu_arrivee` | ce que le visiteur a réellement tapé, avant résolution |
+
+`adresse_depart` et `adresse_arrivee` partent à `null` : la variante ne demande
+pas d'adresse. Vérifié sur un envoi complet intercepté dans le navigateur :
+**43 clés**, les 40 du contrôle plus ces trois-là.
+
+Côté GA4 et Google Ads, `variante` doit être déclarée en variable de couche de
+données puis en dimension personnalisée, sans quoi elle n'apparaîtra dans aucun
+rapport.
+
+### Répartir le trafic
+
+Rien dans la page ne répartit le trafic : pas de redirection, pas de tirage au
+sort, donc rien qui ralentisse l'affichage ou que Google puisse lire comme du
+cloaking. La répartition se fait **dans Google Ads**, au choix :
+
+- deux annonces dans le même groupe, une par URL finale, en rotation ;
+- une expérience de campagne, qui donne la lecture statistique en prime.
+
+Le `rel=canonical` de la variante pointe vers la page de contrôle : la variante
+ne reçoit que du trafic payant et n'a pas à être indexée pour elle-même.
+
+### Vérifié
+
+- Recherche par nom : « lyon » → Lyon retenu, sept communes proposées.
+- Recherche par code postal : « 13100 » → Aix-en-Provence retenu parmi cinq,
+  et c'est **13100** qui part, pas le 13080 de la fiche.
+- Distance calculée sans aucun clic : Lyon → Aix-en-Provence, 314 km.
+- Champ vide + Continuer : bloqué, message juste, `aria-invalid` posé.
+- Lieu inconnu : message distinct, l'étape reste fermée.
+- Délai d'attente dépassé : la saisie est conservée, l'étape s'ouvre.
+- Envoi complet intercepté : 43 clés, `variante: "B"`, `distance_km: 314`,
+  `priorite: "chaud"`. Rien n'est parti vers Make pendant le test.
+- Les trois blocs de script passent `node --check`.
+- 375 px : un seul champ, aucun débordement.
