@@ -1474,12 +1474,20 @@ Vérifié, les trois cas :
 | geo.api muette, BAN répond | Lyon → Bordeaux, 545 km, `ville_arrivee: "Bordeaux"` |
 | les deux muettes | `distance_km: null`, « Lyon → 33000 », `cp_arrivee: "33000"`, `departement_arrivee: "33"`, `commune_arrivee: null` |
 
-> **La page de contrôle porte le même défaut de calcul.** Son `catch` sur
-> geo.api fabrique aussi un point `lat:null, lon:null`. Si une seule des deux
-> communes y tombe, `km()` sort la même distance fantaisiste vers le golfe de
-> Guinée. Il y faut une panne réseau franche — il n'y a pas de délai d'attente
-> sur le contrôle — donc c'est plus rare, mais la donnée fausse partirait vers
-> HubSpot de la même façon. `index.html` n'a pas été touché.
+> **Le même garde-fou a été posé sur la page de contrôle.** Son `catch` sur
+> geo.api fabrique le même point `lat:null, lon:null`, et il suffit qu'un des
+> deux côtés y tombe. Reproduit avant correction en coupant le réseau sur la
+> seule arrivée : « Lyon → CP 33000, **environ 6 388 km** », `distance_km:
+> 6388` dans le lead. Après : « Lyon → CP 33000 », `distance_km: null`.
+> Trajet normal inchangé, Lyon → Bordeaux, 544 km. La charge utile compte
+> toujours 40 clés, sans `variante` : l'absence du marqueur continue de
+> désigner A.
+>
+> **C'est le seul correctif porté sur le contrôle.** Le second fournisseur,
+> le délai d'attente et `lieuNom()` restent propres à la variante : les y
+> ajouter changerait la page témoin en cours de test. Le contrôle garde donc
+> son propre repli, qui écrit « CP 33000 » dans `commune_arrivee` — ce n'est
+> pas joli, mais c'est son comportement d'origine et il doit le rester.
 
 ### Le panneau de projet recouvrait la liste
 

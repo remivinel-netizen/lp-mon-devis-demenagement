@@ -1847,6 +1847,16 @@ var S = { vol:0, d1:null, d2:null, km:null, date:null };
 
 function km(a,b){
   if(!a || !b) return null;
+  // Une coordonnée manquante vaut null, et null se laisse additionner comme
+  // un zéro. Sans ce garde-fou, un point sans coordonnées était placé à 0° 0°,
+  // au large du golfe de Guinée, et la page annonçait « environ 6 388 km »
+  // pour un Lyon → Bordeaux. Le chiffre partait aussi dans le lead.
+  // Ici le cas demande une panne réseau franche, puisque seul le `catch` de
+  // chercheCP fabrique un tel point — mais il suffit qu'un des deux côtés y
+  // tombe. Repéré sur la variante B, où un délai d'attente rend la chose
+  // courante ; corrigé des deux côtés, à l'identique.
+  if(typeof a.lat !== 'number' || typeof a.lon !== 'number'
+  || typeof b.lat !== 'number' || typeof b.lon !== 'number') return null;
   var R=6371, p=Math.PI/180;
   var dLat=(b.lat-a.lat)*p, dLon=(b.lon-a.lon)*p;
   var la1=a.lat*p, la2=b.lat*p;
