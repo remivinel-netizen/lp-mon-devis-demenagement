@@ -1845,6 +1845,13 @@ var S = { vol:0, d1:null, d2:null, km:null, date:null };
 
 function km(a,b){
   if(!a || !b) return null;
+  // Une coordonnée manquante vaut null, et null se laisse additionner comme
+  // un zéro. Sans ce garde-fou, un point non résolu était placé à 0° 0°, au
+  // large du golfe de Guinée, et un Lyon → Bordeaux dont l'arrivée n'avait
+  // pas abouti sortait « environ 6 388 km ». Le chiffre était faux, affiché
+  // au visiteur, et transmis à HubSpot. Mieux vaut pas de distance du tout.
+  if(typeof a.lat !== 'number' || typeof a.lon !== 'number'
+  || typeof b.lat !== 'number' || typeof b.lon !== 'number') return null;
   var R=6371, p=Math.PI/180;
   var dLat=(b.lat-a.lat)*p, dLon=(b.lon-a.lon)*p;
   var la1=a.lat*p, la2=b.lat*p;
@@ -1857,32 +1864,38 @@ var estVu = false;
 // Le trajet est connu dès la deuxième étape, le volume seulement à la
 // quatrième : le récapitulatif montre ce qui est déjà su plutôt que d'attendre
 // d'avoir tout. Il reste masqué tant qu'il n'a aucun chiffre à donner.
+// Quand la commune n'a pas pu être résolue, son nom est null — et « Lyon →
+// null » s'affichait tel quel. Le code postal, lui, est toujours là : il dit
+// moins mais il dit vrai.
+function lieuNom(d){ return d ? (d.nom || d.cp || null) : null; }
+
 function majEst(){
   S.km = km(S.d1, S.d2);
   var tete, unite = '', det = [];
+  var n1 = lieuNom(S.d1), n2 = lieuNom(S.d2);
 
   var trajet = null;
-  if(S.d1 && S.d2){
+  if(n1 && n2){
     // Un déménagement dans la même commune afficherait « environ 0 km », ce qui
     // fait douter du calcul au lieu de le confirmer.
-    if(S.d1.nom === S.d2.nom) trajet = 'Déménagement au sein de ' + S.d1.nom;
-    else if(S.km !== null && S.km < 5) trajet = S.d1.nom + ' → ' + S.d2.nom + ', trajet de quelques kilomètres';
-    else if(S.km !== null) trajet = S.d1.nom + ' → ' + S.d2.nom + ', environ ' + S.km + ' km';
-    else trajet = S.d1.nom + ' → ' + S.d2.nom;
+    if(n1 === n2) trajet = 'Déménagement au sein de ' + n1;
+    else if(S.km !== null && S.km < 5) trajet = n1 + ' → ' + n2 + ', trajet de quelques kilomètres';
+    else if(S.km !== null) trajet = n1 + ' → ' + n2 + ', environ ' + S.km + ' km';
+    else trajet = n1 + ' → ' + n2;
   }
 
   if(S.vol){
     tete = 'Environ ' + S.vol + ' m³';
     unite = 'à déplacer';
     if(trajet) det.push(trajet);
-    else if(S.d1) det.push('Départ de ' + S.d1.nom);
+    else if(n1) det.push('Départ de ' + n1);
     else det.push('Volume indicatif, confirmé par votre conseiller');
-  } else if(S.d1 && S.d2 && S.km !== null && S.km >= 5 && S.d1.nom !== S.d2.nom){
+  } else if(n1 && n2 && S.km !== null && S.km >= 5 && n1 !== n2){
     // Un nom de commune en corps 28 déborderait : c'est le kilométrage qui
     // tient la ligne de titre, le trajet passe en détail.
     tete = S.km + ' km';
     unite = 'de trajet';
-    det.push(S.d1.nom + ' → ' + S.d2.nom);
+    det.push(n1 + ' → ' + n2);
   } else if(trajet){
     tete = 'Sur place';
     det.push(trajet);
@@ -1992,21 +2005,26 @@ function brancheLieu(inputId, listeId, cpId, villeId, noteId, slot){
     ferme();
   }
 
-  // L'API n'a pas répondu à temps : on garde ce qui a été tapé plutôt que de
-  // retenir le visiteur. La distance restera nulle et le conseiller tranchera
-  // au téléphone — c'est déjà ce que fait la page de contrôle quand la même
-  // API tombe. Sur cette variante le risque est plus grave : c'est la commune
-  // retenue qui autorise l'étape suivante, donc une panne coûterait le lead
-  // entier, pas seulement l'estimation.
+  // Dernier recours, les deux fournisseurs ayant renoncé : on garde ce qui a
+  // été tapé plutôt que de retenir le visiteur. Sur un code postal, la
+  // commune reste inconnue — c'est le code postal qui part, et `commune_*`
+  // vaut null, ce qui est la vérité. La distance reste nulle elle aussi,
+  // plutôt que fausse, et le conseiller tranchera au téléphone.
+  // Sur cette variante le risque est plus grave que sur la page de contrôle :
+  // c'est la commune retenue qui autorise l'étape suivante, donc une panne
+  // coûterait le lead entier, pas seulement l'estimation.
   function secours(q, estCP){
     ferme();
     note.className = 'note'; note.textContent = '';
+    // Aucune API n'a confirmé l'orthographe : au moins une capitale, pour que
+    // « lyon » n'arrive pas tel quel dans le récapitulatif ni dans le CRM.
+    var libre = q.charAt(0).toUpperCase() + q.slice(1);
     $(cpId).value    = estCP ? q : '';
-    $(villeId).value = estCP ? '' : q;
+    $(villeId).value = estCP ? '' : libre;
     inp.removeAttribute('aria-invalid');
     S[slot] = estCP
-      ? { nom:null, cp:q, dep:q.slice(0,2), lat:null, lon:null }
-      : { nom:q,    cp:'', dep:null,        lat:null, lon:null };
+      ? { nom:null,  cp:q,  dep:q.slice(0,2), lat:null, lon:null }
+      : { nom:libre, cp:'', dep:null,         lat:null, lon:null };
     ETAT[slot] = 'ok';
     majEst();
   }
@@ -2020,15 +2038,16 @@ function brancheLieu(inputId, listeId, cpId, villeId, noteId, slot){
     // geo.api.gouv.fr répond d'ordinaire en moins d'une seconde, mais pique
     // parfois à dix ou vingt. Mesuré sur trois appels d'affilée : 0,1 s,
     // 9,7 s, 0,7 s. Sans limite de temps, « Recherche… » resterait affiché et
-    // le formulaire serait verrouillé. Six secondes, puis on passe au secours.
+    // le formulaire serait verrouillé. On tranche à quatre secondes et demie,
+    // puis on tente l'autre fournisseur avant de renoncer.
     var coupe = ('AbortController' in window) ? new AbortController() : null;
     var fini = false;
     var minuteur = setTimeout(function(){
       if(fini) return;
       fini = true;
       if(coupe) coupe.abort();
-      if(inp.value.trim() === q) secours(q, estCP);
-    }, 6000);
+      if(inp.value.trim() === q) viaBAN(q, estCP);
+    }, 4500);
     fetch(url + '&fields=nom,centre,codeDepartement,codesPostaux,population&format=json',
           coupe ? { signal: coupe.signal } : undefined)
       .then(function(r){ return r.ok ? r.json() : [] })
@@ -2038,7 +2057,9 @@ function brancheLieu(inputId, listeId, cpId, villeId, noteId, slot){
         if(inp.value.trim() !== q) return;          // la saisie a continué entre-temps
         if(!list || !list.length){
           // L'API a répondu, et elle ne connaît pas ce lieu. Là, c'est la
-          // saisie qui est en cause : on le dit, on ne retient rien.
+          // saisie qui est en cause, pas le réseau : on le dit, on ne retient
+          // rien, et on ne va pas interroger un second fournisseur pour une
+          // faute de frappe.
           ferme();
           ETAT[slot] = 'inconnu';
           note.className = 'note bad';
@@ -2050,6 +2071,51 @@ function brancheLieu(inputId, listeId, cpId, villeId, noteId, slot){
         list.sort(function(a, b){ return (b.population || 0) - (a.population || 0) });
         note.className = 'note'; note.textContent = '';
         rend(list.slice(0, 7), estCP ? q : null);
+      })
+      .catch(function(){
+        if(fini) return;
+        fini = true; clearTimeout(minuteur);
+        if(inp.value.trim() === q) viaBAN(q, estCP);
+      });
+  }
+
+  // Deuxième fournisseur, la Base Adresse Nationale. Mesurée aux mêmes
+  // instants que geo.api : 0,15 à 0,25 s, sans une seule exception. Elle ne
+  // renvoie pas la population, donc elle ne sait pas désigner la commune
+  // principale d'un code postal — c'est pour ça qu'elle ne passe qu'en
+  // second. Mais une commune du bon code postal, avec ses coordonnées, vaut
+  // infiniment mieux que pas de commune du tout : c'est elle qui évite au
+  // conseiller de recevoir une ville vide et une distance absente.
+  function viaBAN(q, estCP){
+    var coupe = ('AbortController' in window) ? new AbortController() : null;
+    var fini = false;
+    var minuteur = setTimeout(function(){
+      if(fini) return;
+      fini = true;
+      if(coupe) coupe.abort();
+      if(inp.value.trim() === q) secours(q, estCP);
+    }, 4000);
+    fetch('https://api-adresse.data.gouv.fr/search/?type=municipality&limit=7&q=' + encodeURIComponent(q),
+          coupe ? { signal: coupe.signal } : undefined)
+      .then(function(r){ return r.ok ? r.json() : null })
+      .then(function(d){
+        if(fini) return;
+        fini = true; clearTimeout(minuteur);
+        if(inp.value.trim() !== q) return;
+        var f = (d && d.features) || [];
+        if(!f.length) return secours(q, estCP);
+        note.className = 'note'; note.textContent = '';
+        // Remis à la forme de geo.api pour que rend() et retient() n'aient
+        // pas à savoir d'où vient la commune.
+        rend(f.map(function(x){
+          var p = x.properties || {}, c = (x.geometry && x.geometry.coordinates) || [null, null];
+          return {
+            nom: p.city || p.name || null,
+            codesPostaux: p.postcode ? [p.postcode] : [],
+            codeDepartement: (p.context || '').split(',')[0].trim() || null,
+            centre: { coordinates: c }
+          };
+        }), estCP ? q : null);
       })
       .catch(function(){
         if(fini) return;
@@ -2379,8 +2445,10 @@ form.addEventListener('submit', function(ev){
   envoye.then(function(){
     try{ sessionStorage.setItem('lbd_lead', JSON.stringify({
       prenom:data.prenom, vol:data.volume_m3, km:data.distance_km,
-      de:data.commune_depart || data.ville_depart,
-      vers:data.commune_arrivee || data.ville_arrivee,
+      // Le code postal en dernier ressort : sans lui, la page de remerciement
+      // laissait tomber le trajet dès qu'une commune n'avait pas été résolue.
+      de:data.commune_depart || data.ville_depart || data.cp_depart || null,
+      vers:data.commune_arrivee || data.ville_arrivee || data.cp_arrivee || null,
       date:data.date_demenagement_texte
     })); }catch(e){}
     location.href = 'merci.html';

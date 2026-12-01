@@ -1430,6 +1430,57 @@ les communes le partagent, et la principale en a parfois un autre en premier
 par nom, le code postal reste affiché : c'est lui qui départage les trois
 Marseillan.
 
+### « Lyon → null, environ 6 388 km »
+
+Signalé en test : un code postal saisi à l'arrivée sans que rien ne soit
+retenu donnait une ville vide dans HubSpot, un récapitulatif « Lyon → null »,
+et une distance de 6 388 km — transmise telle quelle au CRM.
+
+**Trois défauts distincts, un seul déclencheur.** Les deux fournisseurs
+n'avaient pas répondu, le secours s'était appliqué, et il pose
+`lat:null, lon:null`.
+
+1. `km()` ne se gardait que contre un point absent, pas contre un point sans
+   coordonnées. `null` s'additionne comme un zéro : les deux calculs plaçaient
+   l'arrivée à 0° 0°, au large du golfe de Guinée. Lyon → golfe de Guinée fait
+   5 110 km, majorés de 25 % : **6 388 km**. Le chiffre était faux, affiché au
+   visiteur, et envoyé à HubSpot. Corrigé : toute coordonnée non numérique
+   rend `null`. Pas de distance vaut mieux qu'une fausse.
+2. Le secours sur code postal pose `nom:null`, et `majEst()` concaténait ce
+   `null`. Un helper `lieuNom()` retombe désormais sur le code postal :
+   « Lyon → 33000 ». Moins précis, mais vrai. La page de remerciement fait
+   pareil.
+3. **La vraie cause** : on renonçait après un seul essai. geo.api.gouv.fr
+   classe par population — c'est elle qui sait désigner la commune principale
+   d'un code postal — mais elle pique à dix ou vingt secondes sans prévenir.
+   La Base Adresse Nationale, mesurée aux mêmes instants, répond en 0,15 à
+   0,25 s sans exception. Elle ne sait pas classer par population, donc elle
+   ne peut pas passer en premier ; elle passe maintenant en **second**, avant
+   le secours. Délais : 4,5 s pour geo.api, 4 s pour la BAN.
+
+Un code postal inconnu reste traité comme une faute de frappe : l'API a
+répondu, elle dit qu'il n'existe pas, on ne va pas interroger un second
+fournisseur pour ça.
+
+**Sur la priorité.** Elle ne dépendait pas de la fausse distance :
+`priorite()` ne lit que `litDate()`. « Tiède » voulait simplement dire « entre
+46 et 120 jours ». La distance n'entre pas dans ce calcul.
+
+Vérifié, les trois cas :
+
+| Cas | Résultat |
+| --- | --- |
+| geo.api répond | Lyon → Bordeaux, 544 km, 7 suggestions |
+| geo.api muette, BAN répond | Lyon → Bordeaux, 545 km, `ville_arrivee: "Bordeaux"` |
+| les deux muettes | `distance_km: null`, « Lyon → 33000 », `cp_arrivee: "33000"`, `departement_arrivee: "33"`, `commune_arrivee: null` |
+
+> **La page de contrôle porte le même défaut de calcul.** Son `catch` sur
+> geo.api fabrique aussi un point `lat:null, lon:null`. Si une seule des deux
+> communes y tombe, `km()` sort la même distance fantaisiste vers le golfe de
+> Guinée. Il y faut une panne réseau franche — il n'y a pas de délai d'attente
+> sur le contrôle — donc c'est plus rare, mais la donnée fausse partirait vers
+> HubSpot de la même façon. `index.html` n'a pas été touché.
+
 ### Le panneau de projet recouvrait la liste
 
 La liste de communes était coupée net par le panneau « Votre projet », en
